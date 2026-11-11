@@ -197,71 +197,75 @@ function refreshNotice() {
   setNotice({
     action: latest.action,
     count: group.length,
-    undo: async () => {
-      const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
-      if (current.length === 0) return;
-      // Remove before awaiting to prevent repeated actions restoring a group twice.
-      liveUndos = liveUndos.filter((entry) => !group.includes(entry));
-      refreshNotice();
-      let undone = 0;
-      const refused: UndoOptions[] = [];
-      await Promise.all(
-        current.map(async (entry) => {
-          const { undo, failureTitle, claim } = entry;
-          const m = await getMessages();
-          const reportFailure = (error: unknown) => {
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: m(failureTitle),
-                description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-              }),
-            );
-          };
-          try {
-            const result = await undo();
-            if (result._tag === "Refused") {
-              reportFailure(new Error(result.message));
-              if (claim.isCurrent()) {
-                refused.push(entry);
-              } else {
-                entry.commit?.();
-              }
-              return;
-            }
-            claim.finish();
-            if (result._tag === "Success") undone++;
-            else if (!isAtomCommandInterrupted(result)) {
-              reportFailure(squashAtomCommandFailure(result));
-            }
-          } catch (error) {
-            claim.finish();
-            reportFailure(error);
-          }
-        }),
-      );
-      if (refused.length > 0) {
-        const stillCurrent: UndoOptions[] = [];
-        for (const entry of refused) {
-          if (entry.claim.isCurrent()) {
-            stillCurrent.push(entry);
+    undo: () => undoEntries(group),
+  });
+}
+
+async function undoEntries(group: UndoOptions[]) {
+  const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
+  if (current.length === 0) return;
+  // Remove before awaiting to prevent repeated actions restoring a group twice.
+  liveUndos = liveUndos.filter((entry) => !group.includes(entry));
+  refreshNotice();
+  let undone = 0;
+  const refused: UndoOptions[] = [];
+  await Promise.all(
+    current.map(async (entry) => {
+      const { undo, failureTitle, claim } = entry;
+      const m = await getMessages();
+      const reportFailure = (error: unknown) => {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: m(failureTitle),
+            description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+          }),
+        );
+      };
+      try {
+        const result = await undo();
+        if (result._tag === "Refused") {
+          reportFailure(new Error(result.message));
+          if (claim.isCurrent()) {
+            refused.push(entry);
           } else {
             entry.commit?.();
           }
+          return;
         }
-        if (stillCurrent.length > 0) {
-          stillCurrent.reverse();
-          liveUndos.push(...stillCurrent);
-          refreshNotice();
-          scheduleExpiry();
+        claim.finish();
+        if (result._tag === "Success") undone++;
+        else if (!isAtomCommandInterrupted(result)) {
+          reportFailure(squashAtomCommandFailure(result));
         }
+      } catch (error) {
+        claim.finish();
+        reportFailure(error);
       }
-      // Failures already raise a toast, so only what was actually restored is spoken.
-      if (undone > 0) {
-        announce((await getMessages())(UNDONE[latest.action]({ count: undone })));
+    }),
+  );
+  if (refused.length > 0) {
+    const stillCurrent: UndoOptions[] = [];
+    for (const entry of refused) {
+      if (entry.claim.isCurrent()) {
+        stillCurrent.push(entry);
+      } else {
+        entry.commit?.();
       }
-    },
-  });
+    }
+    if (stillCurrent.length > 0) {
+      stillCurrent.reverse();
+      liveUndos.push(...stillCurrent);
+      refreshNotice();
+      scheduleExpiry();
+    }
+  }
+  // Failures already raise a toast, so only what was actually restored is spoken.
+  // Every entry in a group shares one action.
+  const action = group[0]?.action;
+  if (action && undone > 0) {
+    announce((await getMessages())(UNDONE[action]({ count: undone })));
+  }
 }
 
 ThreadUndo.subscribe(refreshNotice);
@@ -285,9 +289,14 @@ export function releaseThreadUndoShortcut() {
 
 /** Shows one compact confirmation for the currently undoable thread actions. */
 export function showThreadUndoNotice(options: UndoOptions) {
-  if (!options.claim.isCurrent()) return;
+  const handle = {
+    undo: () => undoEntries([options]),
+    canUndo: () => liveUndos.includes(options) && options.claim.isCurrent(),
+  };
+  if (!options.claim.isCurrent()) return handle;
   liveUndos.push(options);
   shortcutClaimed = true;
   refreshNotice();
   scheduleExpiry();
+  return handle;
 }
