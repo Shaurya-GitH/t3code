@@ -271,6 +271,7 @@ import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarT
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import { SidebarTaskFilterChip, useSidebarTaskFilter } from "./tasks/SidebarTaskMark";
 import { SidebarTaskFilterMenu } from "./tasks/SidebarTaskFilterMenu";
+import { TaskReopenWatcher } from "./tasks/TaskReopenWatcher";
 import { isTaskMenuId, runSessionTaskChoice, sessionMenu } from "./tasks/sessionTaskMenu";
 import { tasksByThreadKey } from "./tasks/tasks.logic";
 import { useTaskBoard } from "./tasks/tasksApi";
@@ -3716,7 +3717,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
-              taskScope={<SidebarTaskFilterMenu />}
+              taskScope={
+                <>
+                  <SidebarTaskFilterMenu />
+                  <TaskReopenWatcher />
+                </>
+              }
               projectScope={
                 <SidebarProjectScopeMenu
                   scopeGroups={scopeGroups}
