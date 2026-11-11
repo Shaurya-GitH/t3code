@@ -71,6 +71,7 @@ import {
   BugIcon,
   ChartNoAxesColumnIcon,
   GiftIcon,
+  ListTodoIcon,
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
@@ -2074,6 +2075,18 @@ function OpenCommandPaletteDialog(props: {
     icon: <GiftIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/wrapped" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:tasks",
+    searchTerms: ["tasks", "todo", "to-do", "board", "kanban", "tickets", "backlog"],
+    title: "Open tasks",
+    icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "tasks.open",
+    run: async () => {
+      await navigate({ to: "/tasks" });
     },
   });
 
