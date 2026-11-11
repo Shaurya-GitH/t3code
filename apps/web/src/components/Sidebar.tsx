@@ -739,6 +739,11 @@ function useSidebarThreads(input: {
     olderSettledShelf,
     olderSettledFailed,
     hiddenSettledCount,
+    hasMoreFilteredSettled:
+      filterTask !== null &&
+      [...olderSettledShelf.environments.values()].some(
+        ({ older, pages }) => older !== null && pages.frontier !== null,
+      ),
     showMoreSettled: () =>
       setSettledTail((current) => ({
         scopeKey: current.scopeKey,
@@ -1522,6 +1527,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     olderSettledShelf,
     olderSettledFailed,
     hiddenSettledCount,
+    hasMoreFilteredSettled,
     showMoreSettled,
     settledShelfExpanded,
     toggleSettledShelf,
@@ -2554,6 +2560,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
+    !hasMoreFilteredSettled &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
@@ -2605,6 +2612,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
+      !hasMoreFilteredSettled &&
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -4536,7 +4544,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {settledShelfExpanded && (hiddenSettledCount > 0 || hasMoreFilteredSettled) ? (
                     <li className="list-none">
                       <button
                         type="button"
@@ -4557,18 +4565,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ? gt`Loading`
                           : olderSettledFailed
                             ? gt`Could not load older threads. Retry`
-                            : gt`${plural(
-                                {
-                                  count: Math.min(
-                                    hiddenSettledCount,
-                                    THREAD_LIST_SETTLED_PAGE_COUNT,
-                                  ),
-                                },
-                                {
-                                  one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                  other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                },
-                              )}`}
+                            : hasMoreFilteredSettled
+                              ? gt`Show more`
+                              : gt`${plural(
+                                  {
+                                    count: Math.min(
+                                      hiddenSettledCount,
+                                      THREAD_LIST_SETTLED_PAGE_COUNT,
+                                    ),
+                                  },
+                                  {
+                                    one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                    other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                  },
+                                )}`}
                       </button>
                     </li>
                   ) : null}
