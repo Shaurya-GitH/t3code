@@ -159,6 +159,8 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
+import { SidebarTaskMark } from "../tasks/SidebarTaskMark";
+import type { Task } from "../tasks/tasksApi";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -670,6 +672,8 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline";
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
+  // The task this thread works on; its color marks the row.
+  task?: Task | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1783,6 +1787,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             />
           }
         >
+          {props.task ? <SidebarTaskMark task={props.task} /> : null}
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {inFolder ? null : (
@@ -2024,6 +2029,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
       >
+        {props.task ? <SidebarTaskMark task={props.task} /> : null}
         {/* Set through a class, not an inline height: without app CSS (browser tests), the
             unstyled contents would overflow a fixed height onto the next card. */}
         <div
