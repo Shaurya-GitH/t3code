@@ -278,8 +278,8 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
-import { SidebarTaskFolderHeader, sidebarTaskFolderRowId } from "./tasks/SidebarTaskFolderHeader";
-import { groupThreadsByTask } from "./tasks/tasks.logic";
+import { SidebarTaskFilterChip, useSidebarTaskFilter } from "./tasks/SidebarTaskMark";
+import { tasksByThreadKey } from "./tasks/tasks.logic";
 import { useTaskBoard } from "./tasks/tasksApi";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -605,8 +605,15 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
+  // Each thread's task colors its row; the task filter narrows the list to one task's threads.
+  const taskBoard = useTaskBoard();
+  const taskByThreadKey = tasksByThreadKey(taskBoard.tasks);
+  const filterTaskId = useSidebarTaskFilter((state) => state.taskId);
+  const filterTask = taskBoard.tasks.find((task) => task.id === filterTaskId) ?? null;
   const partition = partitionSidebarThreads({
-    threads,
+    threads: filterTask
+      ? threads.filter((thread) => taskByThreadKey.get(threadShellKey(thread)) === filterTask)
+      : threads,
     scopedProjectKeys,
     delegatedUnderParent,
     serverConfigs,
@@ -617,30 +624,8 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, snoozedThreads, settledThreads } = partition;
-  // A thread that works on a task sits in that task's folder, not in Active or Working.
-  const taskBoard = useTaskBoard();
-  const [collapsedTaskIds, setCollapsedTaskIds] = useState<ReadonlySet<number>>(new Set());
-  const taskGrouping = groupThreadsByTask(
-    taskBoard.tasks,
-    { active: partition.activeThreads, working: partition.workingThreads },
-    threadShellKey,
-  );
-  const activeThreads = taskGrouping.rest.active;
-  const workingThreads = taskGrouping.rest.working;
-  const taskFolders = taskGrouping.folders.map((folder) => {
-    const collapsed = collapsedTaskIds.has(folder.task.id);
-    const all = [...folder.working, ...folder.active];
-    return {
-      task: folder.task,
-      collapsed,
-      count: all.length,
-      // A closed task folder hides all its threads, the open one too.
-      threads: collapsed ? [] : all,
-    };
-  });
-  const taskActiveThreads = taskGrouping.folders.flatMap((folder) => folder.active);
-  const taskWorkingThreads = taskGrouping.folders.flatMap((folder) => folder.working);
+  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+    partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -661,7 +646,10 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
+    // Unloaded older threads are not known to be the task's.
+    unloadedSettledCount: filterTask
+      ? 0
+      : olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -703,7 +691,6 @@ function useSidebarThreads(input: {
         });
   const orderedThreads = [
     ...pinnedThreads,
-    ...taskFolders.flatMap((folder) => folder.threads),
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
@@ -716,8 +703,6 @@ function useSidebarThreads(input: {
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [workingThreads, "working"],
-    [taskActiveThreads, "active"],
-    [taskWorkingThreads, "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
   ] as const) {
@@ -726,23 +711,14 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     workingShelfEnabled,
-    activeThreads,
-    workingThreads,
-    taskFolders,
-    toggleTaskFolder: (taskId: number) =>
-      setCollapsedTaskIds((current) => {
-        const next = new Set(current);
-        if (!next.delete(taskId)) next.add(taskId);
-        return next;
-      }),
+    taskByThreadKey,
+    filterTask,
     threads,
     searchableThreads:
       optimisticDrop === null
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
-            ...taskActiveThreads,
-            ...taskWorkingThreads,
             ...activeThreads,
             ...workingThreads,
             ...snoozedThreads,
@@ -1542,8 +1518,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
-    taskFolders,
-    toggleTaskFolder,
+    taskByThreadKey,
+    filterTask,
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
@@ -2593,7 +2569,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
-      taskFolders.length === 0 &&
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -2609,13 +2584,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
-    // Task folder rows keep their own section; the folders draw them in place of the marker.
-    for (const folder of taskFolders) {
-      for (const thread of folder.threads) {
-        const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-        items.push({ kind: "thread", key, section: sectionByThreadKey.get(key) ?? "active" });
-      }
-    }
     items.push(...activeRows);
     if (workingThreads.length > 0) {
       items.push({ kind: "marker", marker: "working-header" });
@@ -4111,7 +4079,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const renderThreadRow = (
                       thread: EnvironmentThreadShell,
                       section: SidebarSection,
-                      // The tree row of the project or task folder this row sits in.
+                      // The tree row of the project folder this row sits in.
                       folderRow?: string,
                     ) => {
                       const threadKey = scopedThreadKey(
@@ -4132,6 +4100,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
+                          task={taskByThreadKey.get(threadKey)}
                           sortableId={threadKey}
                           contextDrag={isContextDrag}
                           sortableDisabled={
@@ -4239,6 +4208,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
+                      filterTask ? (
+                        <SidebarTaskFilterChip key="task-filter" task={filterTask} />
+                      ) : null,
                       <SidebarDraftBlock
                         key="draft-sessions"
                         draftIds={draftIds}
@@ -4255,13 +4227,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    const taskFolderThreadKeys = new Set(
-                      taskFolders.flatMap((folder) =>
-                        folder.threads.map((thread) =>
-                          scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-                        ),
-                      ),
-                    );
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4348,36 +4313,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (item.kind === "thread") {
-                        // Task folders draw their rows at the Active marker below.
-                        if (taskFolderThreadKeys.has(item.key)) continue;
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         if (!item.hidden)
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
-                      }
-                      if (item.marker === "active-placeholder") {
-                        for (const folder of taskFolders) {
-                          items.push(
-                            <SidebarTaskFolderHeader
-                              key={`task-folder:${folder.task.id}`}
-                              task={folder.task}
-                              collapsed={folder.collapsed}
-                              count={folder.count}
-                              onToggle={toggleTaskFolder}
-                            />,
-                          );
-                          for (const thread of folder.threads) {
-                            const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-                            items.push(
-                          renderThreadRow(
-                            thread,
-                            sectionByThreadKey.get(key) ?? "active",
-                            sidebarTaskFolderRowId(folder.task.id),
-                          ),
-                        );
-                          }
-                        }
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
