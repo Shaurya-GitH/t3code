@@ -272,6 +272,7 @@ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import { SidebarTaskFilterChip, useSidebarTaskFilter } from "./tasks/SidebarTaskMark";
+import { SidebarTaskFilterMenu } from "./tasks/SidebarTaskFilterMenu";
 import { tasksByThreadKey } from "./tasks/tasks.logic";
 import { useTaskBoard } from "./tasks/tasksApi";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
@@ -3744,6 +3745,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           >
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              taskScope={<SidebarTaskFilterMenu />}
               projectScope={
                 <SidebarProjectScopeMenu
                   scopeGroups={scopeGroups}
