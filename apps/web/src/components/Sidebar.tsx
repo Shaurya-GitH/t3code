@@ -275,7 +275,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
-import { SidebarTaskFolderHeader } from "./tasks/SidebarTaskFolderHeader";
+import { SidebarTaskFolderHeader, sidebarTaskFolderRowId } from "./tasks/SidebarTaskFolderHeader";
 import { groupThreadsByTask } from "./tasks/tasks.logic";
 import { useTaskBoard } from "./tasks/tasksApi";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
@@ -581,8 +581,8 @@ function useSidebarThreads(input: {
       task: folder.task,
       collapsed,
       count: all.length,
-      // A closed folder still shows the open thread.
-      threads: collapsed ? routeThreadOnly(all, routeRowThreadKey) : all,
+      // A closed task folder hides all its threads, the open one too.
+      threads: collapsed ? [] : all,
     };
   });
   const taskActiveThreads = taskGrouping.folders.flatMap((folder) => folder.active);
@@ -3857,7 +3857,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const renderThreadRow = (
                       thread: EnvironmentThreadShell,
                       section: SidebarSection,
-                      // The tree row of the project folder this row sits in.
+                      // The tree row of the project or task folder this row sits in.
                       folderRow?: string,
                     ) => {
                       const threadKey = scopedThreadKey(
@@ -4117,7 +4117,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           for (const thread of folder.threads) {
                             const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-                            items.push(renderThreadRow(thread, sectionByThreadKey.get(key) ?? "active"));
+                            items.push(
+                          renderThreadRow(
+                            thread,
+                            sectionByThreadKey.get(key) ?? "active",
+                            sidebarTaskFolderRowId(folder.task.id),
+                          ),
+                        );
                           }
                         }
                       }
