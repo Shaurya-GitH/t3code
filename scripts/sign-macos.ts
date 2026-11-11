@@ -33,8 +33,13 @@ function isSealedDataFile(file: string): boolean {
 
 export default async function sign(options: SignOptions): Promise<void> {
   const { ignore } = options;
+  // Fork builds: electron-builder asks for ad-hoc ("-"); sign with the self-signed
+  // certificate instead (see build-desktop-artifact.ts).
+  const selfSignIdentity = process.env.T3CODE_MAC_SELF_SIGN_IDENTITY?.trim();
+  const identity = options.identity === "-" ? selfSignIdentity : undefined;
   await signApplication({
     ...options,
+    ...(identity ? { identity } : {}),
     batchCodesignCalls: true,
     ignore: (file) =>
       isSealedDataFile(file) ||
